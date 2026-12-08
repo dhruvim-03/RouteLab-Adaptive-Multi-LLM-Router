@@ -1,56 +1,267 @@
-# RouteLab — Adaptive Multi-LLM Query Routing System
+<div align="center">
 
-A runnable implementation of the uploaded mini-project proposal. It demonstrates a two-stage pipeline: a lightweight intent classifier chooses a direct path or adaptive evidence gathering, then an empirical router selects a configured LLM provider. Every run emits a trace. A bounded retry guard and semantic cache are included.
+# 🧪 RouteLab — Adaptive Multi-LLM Query Routing System
 
-## Product workspace
+### Classify the query. Gather the right evidence. Route to the right model.
 
-The upgraded frontend is organized into six areas:
+**A runnable two-stage pipeline: a lightweight intent classifier chooses a direct path or adaptive evidence gathering, then an empirical router selects the best configured LLM provider. Every run emits a trace.**
 
-- **Overview:** live API/provider/cache status plus metrics calculated from the browser's retained request history.
-- **Playground:** run queries, choose automatic or forced provider routing, toggle evidence tools, bypass cache, copy answers and inspect trace/evidence.
-- **Request history:** search, reopen, clear and export locally retained requests as CSV.
-- **Evaluation centre:** instructions for the repository's benchmark harness and a research-integrity checklist. The UI deliberately labels seed scores as illustrative.
-- **Providers:** displays which providers the backend reports as configured and gives safe server-side credential guidance.
-- **Settings:** runtime endpoint, application health, provider list and local storage/cache information.
+<br/>
 
-Request history is stored in the current browser only. It is not a multi-user audit log. API keys are never entered into the frontend; configure them in `backend/.env` locally or the hosting platform's secret environment settings.
+![Status](https://img.shields.io/badge/status-functional%20MVP-f59e0b?style=for-the-badge&labelColor=0d1117)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
+![Render](https://img.shields.io/badge/Render-46E3B7?style=for-the-badge&logo=render&logoColor=black)
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 
-## What is implemented
-
-- **Stage 1 classifier:** fast deterministic intent classification for factual, structured, reasoning, code, creative and general queries. It decides whether decomposition is needed and selects evidence-agent types.
-- **Adaptive planner:** invokes only the agents selected by Stage 1; it does not fan out to every agent for every request.
-- **Evidence agents:** Tavily web retrieval (optional API key), a read-only SQLite SQL agent, and a research connector placeholder that explicitly reports when no corpus is connected.
-- **Synthesizer context:** passes structured evidence, confidence and source metadata to the final model.
-- **Stage 2 router:** chooses among configured OpenAI, Gemini, Claude, Groq and local mock providers using category scores plus cost/latency priors.
-- **Critique/retry guard:** bounded provider retry and fallback to local mock. The current critique is a lightweight token-overlap/output heuristic with one bounded retry, not a second LLM judge.
-- **Semantic cache:** dependency-free hashed-token cosine similarity with TTL. This is a prototype semantic cache; swap in a versioned embedding model and FAISS/Redis for a research-grade deployment.
-- **Product workspace:** responsive React + TypeScript interface with Overview, Playground, Request History, Evaluation Centre, Providers and Settings.
-- **Playground controls:** automatic routing or forced configured provider, evidence-tool toggle, cache bypass, prompt examples, answer copy, response metrics and trace inspection.
-- **Request history:** last 40 requests are retained in browser local storage and can be searched, reopened and exported as CSV. This is browser-local history, not shared server-side persistence.
-- **Operational status:** dashboard reads `/health` and `/api/metrics`; provider availability and cache entry counts are live backend values.
-- **Evaluation centre:** documents the included benchmark scripts and a defensible comparison protocol; it does not fabricate benchmark scores.
-- **Evaluation harness:** sample labelled query set and a runner that records results. Human/rubric grading is required for quality claims.
+</div>
 
 
-## Deploy publicly on Render
+## 🎯 The Problem
 
-This repository includes a `render.yaml` Blueprint for a public API and static dashboard. From a GitHub repository containing this project:
+Most applications send every query down the same path to the same model. That quietly breaks down:
 
-1. Push the project to GitHub.
-2. In Render, choose **New → Blueprint**, connect that repository, and apply the Blueprint.
-3. Render creates `routelab-api` and `routelab-ui`. The demo runs in mock mode by default, so visitors do not need provider API keys.
-4. After deployment, verify `https://routelab-api.onrender.com/health` and open `https://routelab-ui.onrender.com`. The API docs are at `https://routelab-api.onrender.com/docs`.
+| Pain point | What happens |
+|---|---|
+| 🎲 **No model is universally best** | Each model is stronger at different query types: code, reasoning, factual recall, creative writing |
+| 🧠 **Unsupported answers** | Factual and data questions are answered from model memory instead of retrieved evidence |
+| 💸 **Wasted spend** | Simple queries go to expensive models, and every query triggers every tool |
+| 🔁 **Fragile calls** | A failed or empty provider response goes straight to the user |
+| 📉 **No evidence** | Teams can't show *why* a model was chosen or whether routing beats a single fixed model |
 
-The Blueprint uses Render's free instances where available. Free web services may sleep after inactivity, so the first request can take longer while the service wakes. If Render assigns different service domains, update `VITE_API_URL` on the static site and `CORS_ORIGINS` on the API to match, then redeploy. Add provider credentials only through Render's environment-variable settings; never commit `.env`.
+---
 
-## Requirements
+## 💡 The Solution
+
+**RouteLab** is a two-stage routing pipeline that decides *how* to answer before it decides *who* answers:
+
+1. **Stage 1** classifies the query's intent and decides whether it needs decomposition or evidence gathering
+2. The **adaptive planner** invokes only the evidence agents Stage 1 selected, never all of them
+3. **Stage 2** picks a configured LLM using category scores plus cost and latency priors
+4. A **critique and retry guard** checks the output, retries once if needed, and falls back to a local mock provider
+5. Every request emits a **trace** showing the classification, evidence, routing decision and outcome
+
+> Routing becomes an inspectable, testable decision instead of a hardcoded default.
+
+---
+
+## ✨ Key Features
+
+- 🧭 **Stage 1 intent classifier**: fast, deterministic classification into factual, structured, reasoning, code, creative and general queries
+- 🧩 **Adaptive planner**: calls only the agent types Stage 1 selected, with no blanket fan-out
+- 🔎 **Evidence agents**: Tavily web retrieval (optional key), a read-only SQLite SQL agent, and a research connector placeholder that reports when no corpus is connected
+- 🏆 **Stage 2 empirical router**: chooses among OpenAI, Gemini, Claude, Groq and a local mock provider using category scores and cost/latency priors
+- 🛡️ **Critique and retry guard**: bounded retry with fallback to the local mock provider
+- ⚡ **Semantic cache**: dependency-free hashed-token cosine similarity with TTL
+- 🔐 **Account authentication**: email/password sign-up and sign-in with signed bearer sessions
+- 🌗 **Dark and light themes**: persistent theme preference
+- 📊 **Product workspace**: six-area responsive React + TypeScript interface
+- 🧪 **Evaluation harness**: labelled sample query set and a runner that records results without inventing quality scores
+
+---
+
+## 🏗️ Architecture
+
+```mermaid
+%%{init: {'theme':'dark','themeVariables':{'primaryColor':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#58a6ff','lineColor':'#58a6ff','fontFamily':'Inter, sans-serif'}}}%%
+flowchart TD
+    U["👤 User"]:::client
+    UI["📊 React + TypeScript Workspace"]:::client
+
+    subgraph CORE["⚙️ RouteLab Core · FastAPI"]
+        direction TB
+        AUTH["🔐 Auth · signed bearer session"]:::core
+        CACHE["⚡ Semantic Cache"]:::core
+        S1["🧭 Stage 1 · Intent Classifier"]:::core
+        PLAN["🧩 Adaptive Planner"]:::core
+        SYN["🧱 Synthesizer Context"]:::core
+        S2["🏆 Stage 2 · Empirical Router"]:::core
+        CRIT["🛡️ Critique and Retry Guard"]:::core
+    end
+
+    subgraph AGENTS["🔎 Evidence Agents"]
+        direction LR
+        A1["Tavily Web"]:::agent
+        A2["Read-only SQL · SQLite"]:::agent
+        A3["Research Connector"]:::agent
+    end
+
+    subgraph PROV["☁️ LLM Providers"]
+        direction LR
+        P1["OpenAI"]:::prov
+        P2["Gemini"]:::prov
+        P3["Claude"]:::prov
+        P4["Groq"]:::prov
+        P5["Local Mock"]:::prov
+    end
+
+    U --> UI
+    UI --> AUTH
+    AUTH --> CACHE
+    CACHE --> S1
+    S1 --> PLAN
+    PLAN -.-> A1 & A2 & A3
+    A1 & A2 & A3 -.-> SYN
+    PLAN --> SYN
+    SYN --> S2
+    S2 --> P1 & P2 & P3 & P4 & P5
+    P1 & P2 & P3 & P4 & P5 --> CRIT
+    CRIT --> UI
+
+    classDef client fill:#0d1117,stroke:#58a6ff,stroke-width:4px,color:#e6edf3
+    classDef core fill:#161b22,stroke:#a371f7,stroke-width:4px,color:#e6edf3
+    classDef agent fill:#161b22,stroke:#3fb950,stroke-width:4px,color:#e6edf3
+    classDef prov fill:#0d1117,stroke:#f0883e,stroke-width:4px,color:#e6edf3
+```
+
+---
+
+## 🔄 How a Request Flows
+
+```mermaid
+%%{init: {'theme':'dark','themeVariables':{'primaryColor':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#58a6ff','lineColor':'#58a6ff'}}}%%
+flowchart TD
+    A(["📥 Authenticated request"]):::start
+    B{"Cache hit?"}:::decision
+    C["⚡ Return cached answer"]:::good
+    D["🧭 Stage 1: classify intent"]:::step
+    E{"Evidence needed?"}:::decision
+    F["🔎 Invoke only the selected agents"]:::step
+    G["🧱 Build synthesizer context"]:::step
+    H["🏆 Stage 2: route to a configured provider"]:::step
+    I["🤖 Generate answer"]:::step
+    J{"Critique passed?"}:::decision
+    K["🔁 One bounded retry"]:::warn
+    L["🧪 Fall back to local mock"]:::warn
+    M["💾 Emit trace and update cache"]:::step
+    N(["📤 Return answer + trace"]):::start
+
+    A --> B
+    B -- Yes --> C --> N
+    B -- No --> D --> E
+    E -- Yes --> F --> G
+    E -- No --> G
+    G --> H --> I --> J
+    J -- Yes --> M
+    J -- No --> K
+    K --> I
+    K -. retries exhausted .-> L --> M
+    M --> N
+
+    classDef start fill:#0d1117,stroke:#58a6ff,stroke-width:4px,color:#e6edf3
+    classDef step fill:#161b22,stroke:#a371f7,stroke-width:4px,color:#e6edf3
+    classDef decision fill:#0d1117,stroke:#f0883e,stroke-width:4px,color:#e6edf3
+    classDef good fill:#161b22,stroke:#3fb950,stroke-width:4px,color:#e6edf3
+    classDef warn fill:#161b22,stroke:#f85149,stroke-width:4px,color:#e6edf3
+```
+
+---
+
+## 🖥️ Product Workspace
+
+The frontend is organized into six areas:
+
+| Area | What it does |
+|---|---|
+| 📈 **Overview** | Live API, provider and cache status, plus metrics calculated from the browser's retained request history |
+| 🎮 **Playground** | Run queries, choose automatic or forced provider routing, toggle evidence tools, bypass cache, copy answers, inspect trace and evidence |
+| 🕘 **Request History** | Search, reopen, clear and export locally retained requests as CSV |
+| 🧪 **Evaluation Centre** | Benchmark harness instructions and a research-integrity checklist; seed scores are labelled illustrative |
+| ☁️ **Providers** | Shows which providers the backend reports as configured, with safe server-side credential guidance |
+| ⚙️ **Settings** | Runtime endpoint, application health, provider list and local storage/cache information |
+
+> Request history is stored in the current browser only. It is **not** a multi-user audit log. API keys are never entered into the frontend: configure them in `backend/.env` locally or in the hosting platform's secret environment settings.
+
+---
+
+## 🧮 Routing Engine
+
+**Stage 1** is a deterministic classifier. It decides the intent category, whether decomposition is needed, and which evidence-agent types to call.
+
+| Intent category | Typical query |
+|---|---|
+| 📚 Factual | Lookups that benefit from retrieved evidence |
+| 🗃️ Structured | Data and SQL-style questions |
+| 🧠 Reasoning | Multi-step analysis and comparison |
+| 💻 Code | Writing, explaining or debugging code |
+| 🎨 Creative | Open-ended writing |
+| 💬 General | Everything else |
+
+**Stage 2** chooses among the configured providers:
+
+```text
+provider = argmax over configured providers of
+           category_score(provider, intent) adjusted by cost prior and latency prior
+```
+
+| Provider | Role |
+|---|---|
+| OpenAI | Candidate provider |
+| Gemini | Candidate provider |
+| Claude | Candidate provider |
+| Groq | Candidate provider |
+| Local Mock | Zero-credential demo mode and final fallback |
+
+> `evaluation/benchmarks.json` holds **illustrative seed scores**, not measured results. Replace them with scores from a labelled validation set.
+
+---
+
+## 🔎 Evidence Agents
+
+| Agent | Behavior |
+|---|---|
+| 🌐 **Tavily web retrieval** | Live web evidence, enabled with an optional API key |
+| 🗄️ **Read-only SQL agent** | Executes a single `SELECT` / `WITH` statement from an explicit fenced SQL block on a read-only SQLite connection |
+| 📖 **Research connector** | Placeholder that explicitly reports when no corpus is connected |
+
+The SQL agent rejects mutation keywords and multiple statements. Natural-language-to-SQL generation is deliberately **not** auto-executed in this version.
+
+Structured evidence, confidence and source metadata are passed to the final model through the synthesizer context.
+
+---
+
+## 🛡️ Reliability and Failure Handling
+
+| Situation | RouteLab behavior |
+|---|---|
+| Empty or misaligned output | Critique guard triggers one bounded retry |
+| Retry exhausted or provider failure | Falls back to the local mock provider |
+| Provider not configured | Not offered by the router; forcing it is rejected |
+| Cache hit | Returns the cached answer without calling a provider |
+| No API keys at all | Runs fully in mock mode |
+
+The current critique is a lightweight token-overlap and output heuristic with one bounded retry. It is **not** a second LLM judge.
+
+The semantic cache uses hashed-token cosine similarity with TTL. It is a prototype: swap in a versioned embedding model and FAISS or Redis for a research-grade deployment.
+
+---
+
+## 🧰 Tech Stack
+
+| Layer | Technology |
+|---|---|
+| **Backend** | Python 3.11+, FastAPI |
+| **Frontend** | React, TypeScript, Node.js 20+ |
+| **Data** | SQLite (demo SQL database, account store) |
+| **Cache** | In-process semantic cache (hashed-token cosine similarity, TTL) |
+| **Auth** | PBKDF2-HMAC-SHA256 password hashing, signed 12-hour bearer sessions |
+| **AI Providers** | OpenAI, Gemini, Claude, Groq, local mock |
+| **Evidence** | Tavily (optional), read-only SQLite |
+| **Deployment** | Render Blueprint (`render.yaml`) |
+
+---
+
+## ⚙️ Getting Started
+
+### Prerequisites
 
 - Python 3.11+
 - Node.js 20+
-- Optional provider credentials: OpenAI, Gemini, Anthropic, Groq. Optional Tavily key for live web retrieval.
-- No credentials are required for local mock mode.
-
-## Run locally (Windows PowerShell or terminal)
+- Optional provider credentials: OpenAI, Gemini, Anthropic, Groq
+- Optional Tavily key for live web retrieval
+- **No credentials are required for local mock mode**
 
 ### 1. Backend
 
@@ -64,8 +275,10 @@ Copy-Item .env.example .env
 uvicorn app.main:app --reload --port 8000
 ```
 
-Backend health: http://localhost:8000/health  
-Interactive API docs: http://localhost:8000/docs
+| Service | URL |
+|---|---|
+| ❤️ Health | http://localhost:8000/health |
+| 📚 API Docs | http://localhost:8000/docs |
 
 ### 2. Frontend (second terminal)
 
@@ -75,7 +288,11 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The dashboard reads the backend from `VITE_API_URL` (defaults to `http://localhost:8000`).
+| Service | URL |
+|---|---|
+| 🖥️ Dashboard | http://localhost:5173 |
+
+The dashboard reads the backend from `VITE_API_URL` (defaults to `http://localhost:8000`).
 
 ### 3. Optional demo SQL database
 
@@ -84,11 +301,41 @@ cd backend
 py scripts/init_demo_db.py
 ```
 
-The SQL agent only executes a single `SELECT`/`WITH` statement in an explicit fenced SQL block, using a read-only SQLite connection. It rejects mutation keywords and multiple statements. Natural-language-to-SQL generation is deliberately not auto-executed in this version.
+### 4. Authentication setup
 
-## API
+Set an application-specific signing secret before starting the API (PowerShell):
 
-`POST /api/query`
+```powershell
+$env:AUTH_SECRET_KEY = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
+python -m uvicorn app.main:app --reload
+```
+
+The account database is created automatically at `backend/routelab_auth.db` when the backend is started from that directory. **Back it up and exclude it from Git.** The default development signing key is for local experimentation only; production startup refuses to run without `AUTH_SECRET_KEY`.
+
+---
+
+## 🚀 Deploy Publicly on Render
+
+The repository includes a `render.yaml` Blueprint for a public API and static dashboard.
+
+1. Push the project to GitHub
+2. In Render, choose **New → Blueprint**, connect the repository, and apply the Blueprint
+3. Render creates `routelab-api` and `routelab-ui`. The demo runs in **mock mode** by default, so visitors need no provider keys
+4. Verify the deployment:
+
+| Service | URL |
+|---|---|
+| ❤️ Health | https://routelab-api.onrender.com/health |
+| 🖥️ Dashboard | https://routelab-ui.onrender.com |
+| 📚 API Docs | https://routelab-api.onrender.com/docs |
+
+> Free web services may sleep after inactivity, so the first request can take longer. If Render assigns different domains, update `VITE_API_URL` on the static site and `CORS_ORIGINS` on the API, then redeploy. Add provider credentials only through Render's environment-variable settings and never commit `.env`.
+
+---
+
+## 📡 API Reference
+
+### `POST /api/query`
 
 ```json
 {
@@ -99,53 +346,116 @@ The SQL agent only executes a single `SELECT`/`WITH` statement in an explicit fe
 }
 ```
 
-- `force_model`: `openai`, `gemini`, `claude`, `groq`, or `mock`; provider must be configured.
-- `bypass_cache`: skip semantic cache for a fresh run.
+| Field | Description |
+|---|---|
+| `query` | The user question |
+| `use_tools` | Enable or disable evidence tools |
+| `force_model` | `openai`, `gemini`, `claude`, `groq` or `mock`; the provider must be configured |
+| `bypass_cache` | Skip the semantic cache for a fresh run |
 
-Other endpoints: `GET /health`, `GET /api/metrics`.
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/api/query` | Run a query through the full pipeline (auth required) |
+| `GET` | `/api/metrics` | Live provider and cache metrics (auth required) |
+| `GET` | `/health` | Application and provider health |
 
-## Routing policy and research validity
+---
 
-`evaluation/benchmarks.json` contains **illustrative seed scores**, not measured results. Do not present them as benchmark findings. Replace them with scores obtained from a labelled validation set. The supplied harness records provider, latency, reported cost and outputs; it intentionally does not invent an answer-quality score. Grade outputs with a documented rubric or ground truth, repeat runs, and compare:
+## 🧪 Evaluation and Research Validity
 
-1. One fixed model for all queries.
-2. Adaptive routing.
-3. Oracle upper bound (best model per query selected after seeing evaluation results).
+The supplied harness records provider, latency, reported cost and outputs. It intentionally does **not** invent an answer-quality score. Grade outputs with a documented rubric or ground truth, repeat runs, and compare:
 
-Report answer quality, end-to-end latency, cost/query, cache hit rate, critique trigger rate and retry exhaustion separately. Keep a held-out test split so the router is not evaluated on the same examples used to tune it.
+| # | Baseline | Meaning |
+|---|---|---|
+| 1 | **One fixed model** | The same model for every query |
+| 2 | **Adaptive routing** | RouteLab's two-stage router |
+| 3 | **Oracle upper bound** | Best model per query, selected after seeing evaluation results |
 
-## Important implementation boundaries
+Report these separately: **answer quality, end-to-end latency, cost per query, cache hit rate, critique trigger rate and retry exhaustion.** Keep a held-out test split so the router is not evaluated on the examples used to tune it.
 
-This is a functional mini-project MVP, not a production multi-tenant service. The cache is in-memory and resets on restart; provider cost values are only populated when a provider reports usage/cost (many providers do not return dollar cost). SQL agent execution is intentionally conservative. The research agent requires a future corpus connector. The critique guard currently checks output presence and a small deterministic alignment heuristic; a rubric-based or separate judge model is a planned extension. API keys must remain in `.env` and must never be committed.
+---
 
-## Project layout
+## 🔐 Authentication
+
+| Capability | Implementation |
+|---|---|
+| Registration and sign-in | Email and password |
+| Password storage | PBKDF2-HMAC-SHA256 |
+| Sessions | Signed 12-hour bearer token |
+| Protected endpoints | `/api/query` and `/api/metrics` |
+| Theme | Persistent dark / light preference |
+
+The frontend stores the bearer token in browser local storage, so use HTTPS in deployment.
+
+### ⚠️ Production limitations
+
+This is an initial single-instance implementation, not a managed identity platform. It does not yet include email verification, password reset, MFA, account deletion, audit log retention, per-user request quotas, distributed login rate limiting, or multi-tenant isolation for query history and cache. The SQLite account store needs persistent storage on hosts with ephemeral filesystems, otherwise account data may be lost on restart or redeployment.
+
+For a public commercial launch, use a managed identity provider or independently security-review this implementation, add CSRF-safe cookie or hardened token handling, enforce rate limits, and complete a security review.
+
+---
+
+## 📂 Project Structure
 
 ```text
-backend/app/core/          settings and Stage-1 classifier
-backend/app/providers/     provider adapters and local mock
-backend/app/agents/        research, web and read-only SQL agents
-backend/app/services/      cache, router and orchestrator
-backend/tests/             unit and API tests
-frontend/src/              React dashboard
-evaluation/                seed benchmarks, query set and runner
+routelab/
+├── backend/
+│   ├── app/
+│   │   ├── core/            # Settings and Stage 1 classifier
+│   │   ├── providers/       # Provider adapters and local mock
+│   │   ├── agents/          # Research, web and read-only SQL agents
+│   │   └── services/        # Cache, router and orchestrator
+│   ├── tests/               # Unit and API tests
+│   ├── scripts/             # init_demo_db.py
+│   ├── requirements.txt
+│   └── .env.example
+├── frontend/
+│   └── src/                 # React dashboard
+├── evaluation/              # Seed benchmarks, query set and runner
+├── render.yaml              # Render Blueprint
+└── README.md
 ```
 
+---
 
-## Account authentication and themes (v1.2)
+## ⚠️ Implementation Boundaries
 
-The application now includes email/password registration and sign-in, a signed 12-hour bearer session, password hashing with PBKDF2-HMAC-SHA256, protected `/api/query` and `/api/metrics` endpoints, and a persistent dark/light theme preference. The frontend stores the bearer token in browser local storage; use HTTPS in deployment.
+This is a functional mini-project MVP, not a production multi-tenant service.
 
-### Local authentication setup
+- The cache is in-memory and resets on restart
+- Provider cost values are populated only when a provider reports usage or cost (many do not return dollar cost)
+- SQL agent execution is intentionally conservative
+- The research agent needs a future corpus connector
+- The critique guard checks output presence and a small deterministic alignment heuristic
+- API keys must stay in `.env` and must never be committed
 
-No additional Python package is required. From the `backend` directory, set an application-specific signing secret before starting the API (PowerShell):
+---
 
-```powershell
-$env:AUTH_SECRET_KEY = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
-python -m uvicorn app.main:app --reload
-```
+## 🗺️ Roadmap
 
-The account database is created automatically at `backend/routelab_auth.db` when the backend is started from that directory. Back it up and exclude it from Git. The default development signing key is for local experimentation only; production startup refuses to run without `AUTH_SECRET_KEY`.
+- [x] Stage 1 intent classifier and adaptive planner
+- [x] Evidence agents (Tavily, read-only SQL, research placeholder)
+- [x] Stage 2 empirical router with local mock fallback
+- [x] Critique and bounded retry guard
+- [x] Prototype semantic cache
+- [x] Six-area product workspace
+- [x] Request history with CSV export
+- [x] Evaluation harness and sample query set
+- [x] Email/password authentication and dark/light themes
+- [x] Render Blueprint deployment
+- [ ] Rubric-based or separate judge model for critique
+- [ ] Research corpus connector
+- [ ] Versioned embedding model with FAISS or Redis cache
+- [ ] Measured benchmark scores on a labelled validation set
+- [ ] Email verification, password reset and MFA
+- [ ] Per-user quotas, rate limiting and multi-tenant data isolation
 
-### Important production limitations
+---
 
-This is an initial single-instance authentication implementation, not a fully managed identity platform. It does not yet include email verification, password reset, MFA, account deletion, audit log retention, per-user request quotas, distributed login rate limiting, or multi-tenant data isolation for query history/cache. The SQLite account store requires persistent storage on hosts with ephemeral filesystems; otherwise, account data may be lost on restart or redeployment. For a public commercial launch, use a managed identity provider or independently security-review this implementation, add CSRF-safe cookie/session handling or a hardened token strategy, enforce rate limits, and complete a security review.
+<div align="center">
+
+**🧪 RouteLab: Adaptive Multi-LLM Query Routing System**
+
+*If this project helped you, consider giving it a ⭐*
+
+</div>
